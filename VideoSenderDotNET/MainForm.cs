@@ -14,8 +14,8 @@ namespace VideoTest
 {
 	public partial class MainForm : Form
 	{
-		private const int ResizedWidth = 128;
-		private const int ResizedHeight = 128;
+		private const int ResizedWidth = 20;
+		private const int ResizedHeight = 20;
 		private Thread _video_thread;
 		private Thread _com_thread;
 		private ConcurrentQueue<Mat> _bmp_queue = new ConcurrentQueue<Mat>();
@@ -127,7 +127,7 @@ namespace VideoTest
 				double th = image_gray.Mean().Val0;
 				//image_mono = image_gray.Threshold(th, 255, ThresholdTypes.Binary);
 
-				// Detect edges and use that as monochrome frame
+				// Alternative option. Detect edges and use that as monochrome frame
 				Cv2.Canny(image_gray, image_mono, th, th * 2.0);
 
 				// Copy and send the image to serial port thread
@@ -155,9 +155,10 @@ namespace VideoTest
 			string com_port = "";
 			this.Invoke(new MethodInvoker(delegate () { com_port = cmb_ComPort.Text; }));
 
-			// Open serial port
+			// Open serial port. Select the right baudrate.
 			Mat mat_image;
-			_ser_port = new SerialPort(com_port, 460800, Parity.None, 8, StopBits.One);
+			_ser_port = new SerialPort(com_port, 115200, Parity.None, 8, StopBits.One);
+			//_ser_port = new SerialPort(com_port, 460800, Parity.None, 8, StopBits.One);
 			//_ser_port = new SerialPort(com_port, 921600, Parity.None, 8, StopBits.One);
 			_ser_port.Handshake = Handshake.None;
 			_ser_port.DtrEnable = true;
@@ -185,7 +186,9 @@ namespace VideoTest
 				// Got something from the queue
 
 				// Start frame command
-				int send_array_size = 10 + ((mat_image.Height * mat_image.Width) / 8) * 2;
+				int total_pixels = mat_image.Height * mat_image.Width;
+				int packed_frame_bytes = (total_pixels + 7) / 8;
+				int send_array_size = 10 + (packed_frame_bytes * 2);
 				byte[] send_array = new byte[send_array_size];
 				int send_index = 0;
 
@@ -194,29 +197,34 @@ namespace VideoTest
 
 				// Parse bmp
 				sw_frame.Restart();
-				for (int y_byte_offset = 0; y_byte_offset < mat_image.Height; y_byte_offset += 8)
+				for (int pixel_index = 0; pixel_index < total_pixels; pixel_index += 8)
 				{
-					for (int x = 0; x < mat_image.Width; x++)
+					byte message_byte = 0;
+					for (int bit_index = 0; bit_index < 8; bit_index++)
 					{
-						byte message_byte = 0;
-						for (int bit_index = 0; bit_index < 8; bit_index++)
+						int current_pixel = pixel_index + bit_index;
+						if (current_pixel >= total_pixels)
 						{
-							int y = y_byte_offset + bit_index;
-							if (mat_image.At<bool>(y, x))
-							{
-								// White pixel - set bit
-								message_byte |= (byte)(0x01 << bit_index);
-							}
+							break;
 						}
-						// Send byte
-						// Check if it is a special case
-						if (message_byte == 0x69)
+
+						int y = current_pixel / mat_image.Width;
+						int x = current_pixel % mat_image.Width;
+						if (mat_image.At<byte>(y, x) != 0)
 						{
-							// Send 0x69 0x69 if the data byte suposed to be 69
-							send_array[send_index++] = 0x69;
+							// White pixel - set bit
+							message_byte |= (byte)(0x80 >> bit_index);
 						}
-						send_array[send_index++] = message_byte;
 					}
+
+					// Send byte
+					// Check if it is a special case
+					if (message_byte == 0x69)
+					{
+						// Send 0x69 0x69 if the data byte suposed to be 69
+						send_array[send_index++] = 0x69;
+					}
+					send_array[send_index++] = message_byte;
 				}
 				sw_send.Restart();
 				_ser_port.Write(send_array, 0, send_index);
@@ -368,7 +376,7 @@ namespace VideoTest
 						int bytes_read = _ser_port.Read(rx_buffer, 0, bytes_available);
 						if (bytes_read > 0)
 						{
-							Debug.WriteLine(Encoding.ASCII.GetString(rx_buffer, 0, bytes_read));
+							Debug.Write(Encoding.ASCII.GetString(rx_buffer, 0, bytes_read));
 						}
 					}
 				}
