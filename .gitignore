@@ -36,3 +36,6 @@
 /VideoSenderDotNET/obj/
 /rp2040_Firmware/build/
 /VideoSenderDotNET/packages/
+
+/SINK0290B_Firmware/build/
+/VideoSenderDotNET/opencv_files/

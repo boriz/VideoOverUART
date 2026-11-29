@@ -14,8 +14,8 @@ namespace VideoTest
 {
 	public partial class MainForm : Form
 	{
-		private const int ResizedWidth = 20;
-		private const int ResizedHeight = 20;
+		private const int ResizedWidth = 296;
+		private const int ResizedHeight = 128;
 		private Thread _video_thread;
 		private Thread _com_thread;
 		private ConcurrentQueue<Mat> _bmp_queue = new ConcurrentQueue<Mat>();
@@ -42,11 +42,10 @@ namespace VideoTest
 
 		private void MainForm_Load(object sender, EventArgs e)
 		{
-			this.Text = $"Video Test - OLED {ResizedWidth}x{ResizedHeight}";
-			var resizedSize = new System.Drawing.Size(ResizedWidth, ResizedHeight);
-			pb_scaled.Size = resizedSize;
-			pb_gray.Size = resizedSize;
-			pb_mono.Size = resizedSize;
+			this.Text = $"Video Test - E-Paper {ResizedWidth}x{ResizedHeight}";
+			pb_scaled.SizeMode = PictureBoxSizeMode.Zoom;
+			pb_gray.SizeMode = PictureBoxSizeMode.Zoom;
+			pb_mono.SizeMode = PictureBoxSizeMode.Zoom;
 
 			string[] ports = SerialPort.GetPortNames();
 			cmb_ComPort.Items.Clear();
@@ -125,10 +124,10 @@ namespace VideoTest
 
 				// Apply thershold to convert grayscale to monochome 
 				double th = image_gray.Mean().Val0;
-				//image_mono = image_gray.Threshold(th, 255, ThresholdTypes.Binary);
+				image_mono = image_gray.Threshold(th, 255, ThresholdTypes.Binary);
 
 				// Alternative option. Detect edges and use that as monochrome frame
-				Cv2.Canny(image_gray, image_mono, th, th * 2.0);
+				//Cv2.Canny(image_gray, image_mono, th, th * 2.0);
 
 				// Copy and send the image to serial port thread
 				Mat mat_copy = image_mono.Clone();
@@ -157,8 +156,8 @@ namespace VideoTest
 
 			// Open serial port. Select the right baudrate.
 			Mat mat_image;
-			_ser_port = new SerialPort(com_port, 115200, Parity.None, 8, StopBits.One);
-			//_ser_port = new SerialPort(com_port, 460800, Parity.None, 8, StopBits.One);
+			//_ser_port = new SerialPort(com_port, 115200, Parity.None, 8, StopBits.One);
+			_ser_port = new SerialPort(com_port, 460800, Parity.None, 8, StopBits.One);
 			//_ser_port = new SerialPort(com_port, 921600, Parity.None, 8, StopBits.One);
 			_ser_port.Handshake = Handshake.None;
 			_ser_port.DtrEnable = true;

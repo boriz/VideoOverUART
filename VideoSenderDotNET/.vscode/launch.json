@@ -1,0 +1,21 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": ".NET Framework: VideoTest",
+            "type": "clr",
+            "request": "launch",
+            "preLaunchTask": "build VideoTest",
+            "program": "${workspaceFolder}/bin/x64/Debug/VideoTest.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}/bin/x64/Debug",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        },
+        {
+            "name": ".NET Framework: Attach",
+            "type": "clr",
+            "request": "attach"
+        }
+    ]
+}

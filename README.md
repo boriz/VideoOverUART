@@ -25,10 +25,10 @@ The PC streams raw 1bpp frames over UART. There is no explicit end-of-frame mark
 
 
 # Embedded examples
-There are 2 examples of receiving the video:
+There are a few embedded examples of receiving the video:
 - Tiny RP2040 + 128 x 64 OLED (rp2040_Firmware folder)
 - ESP32, Arduino + SOG128128A_T112 128 x 128 Transparent OLED (SOG128128A_Firmware folder)
-- Beetle Leonardo (ATMEGA32U4) + Chinese curtain 20x20 WS2812 RGB LEDs (Curtain_Firmware folder)   
-
+- Beetle Leonardo (ATMEGA32U4) + Chinese curtain 20x20 WS2812 RGB LEDs (Curtain_Firmware folder) 
+- Tiny2040 + SINK0290B, "Surenoo 290B1-B0W" e-paper display ([SINK0290B_Firmware](SINK0290B_Firmware) folder)
 
 
