@@ -26,6 +26,7 @@
 #define FRAME_QUEUE_DEPTH 3u
 #define FULL_REFRESH_INTERVAL 0u
 #define VIDEO_INVERT 0
+#define SSD1680_AGGRESSIVE_LUT 1
 
 #define FRAME_ESCAPE 0x69u
 #define FRAME_START 0x01u
@@ -89,6 +90,7 @@ int main(void)
     bool display_ready = ssd1680_init(&display,
                                       EPD_SPI,
                                       EPD_SPI_HZ,
+                                      SSD1680_AGGRESSIVE_LUT,
                                       EPD_PIN_CS,
                                       EPD_PIN_SCK,
                                       EPD_PIN_MOSI,
@@ -108,6 +110,7 @@ int main(void)
     uint32_t frames_displayed = 0;
     uint32_t stale_frames_dropped = 0;
     uint32_t partial_refreshes = 0;
+    uint64_t busy_us_total = 0;
     absolute_time_t stats_start = get_absolute_time();
 
     while (true)
@@ -137,6 +140,7 @@ int main(void)
             }
 
             partial_refreshes = full_refresh ? 0u : partial_refreshes + 1u;
+            busy_us_total += display.busy_us;
             ++frames_displayed;
         }
         else
@@ -149,14 +153,17 @@ int main(void)
         {
             uint32_t fps_x100 = (uint32_t)(((uint64_t)frames_displayed * 100000000u) /
                                            (uint64_t)stats_elapsed_us);
-            printf("FPS:%lu.%02lu RX_DROP:%lu STALE:%lu\n",
+            uint32_t sample_count = frames_displayed == 0u ? 1u : frames_displayed;
+            printf("FPS:%lu.%02lu RX_DROP:%lu STALE:%lu BUSY_US:%lu\n",
                    (unsigned long)(fps_x100 / 100u),
                    (unsigned long)(fps_x100 % 100u),
                    (unsigned long)rx_frames_dropped,
-                   (unsigned long)stale_frames_dropped);
+                   (unsigned long)stale_frames_dropped,
+                   (unsigned long)(busy_us_total / sample_count));
             frames_displayed = 0;
             rx_frames_dropped = 0;
             stale_frames_dropped = 0;
+            busy_us_total = 0;
             stats_start = get_absolute_time();
         }
     }

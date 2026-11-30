@@ -20,11 +20,15 @@ typedef struct
     unsigned int pin_reset;
     unsigned int pin_dc;
     unsigned int pin_busy;
+    uint32_t busy_us;
+    bool power_is_on;
+    bool aggressive_lut;
 } ssd1680_t;
 
 bool ssd1680_init(ssd1680_t *display,
                   spi_inst_t *spi,
                   uint32_t spi_baud_hz,
+                  bool aggressive_lut,
                   unsigned int pin_cs,
                   unsigned int pin_sck,
                   unsigned int pin_mosi,

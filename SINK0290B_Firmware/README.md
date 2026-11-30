@@ -34,3 +34,11 @@ Module information is below for historical purpose.
 ## Build
 
 Run `./docker_build.sh`, flash `build/sink0290b_video.uf2`, then select its USB COM port in `VideoSenderDotNET`.
+
+
+
+## Turbo Refresh
+
+Attempting to improve the refresh rate by using a very aggressive waveform at 125 Hz: no settle phase, no power ramp, and maximum voltage. This is causing weak transitions, ghosting, and accelerated panel wear, but very quick transition. The aggressive mode is enabled by default, set `SSD1680_AGGRESSIVE_LUT` to `0` in `main.c` to use the original partial-refresh mode. Full cleanup refreshes still use `0xF7` when enabled.
+
+This improves the displayed rate from ~1 FPS to ~20 FPS.

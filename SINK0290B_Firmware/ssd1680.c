@@ -14,7 +14,12 @@
 #define SSD1680_CMD_MASTER_ACTIVATION 0x20u
 #define SSD1680_CMD_WRITE_RAM 0x24u
 #define SSD1680_CMD_WRITE_RAM_PREVIOUS 0x26u
+#define SSD1680_CMD_WRITE_VCOM 0x2cu
+#define SSD1680_CMD_WRITE_LUT_REGISTER 0x32u
 #define SSD1680_CMD_BORDER_WAVEFORM 0x3cu
+#define SSD1680_CMD_LUT_END_OPTION 0x3fu
+#define SSD1680_CMD_GATE_VOLTAGE 0x03u
+#define SSD1680_CMD_SOURCE_VOLTAGE 0x04u
 #define SSD1680_CMD_SET_RAM_X_RANGE 0x44u
 #define SSD1680_CMD_SET_RAM_Y_RANGE 0x45u
 #define SSD1680_CMD_SET_RAM_X_COUNTER 0x4eu
@@ -22,7 +27,56 @@
 #define SSD1680_CMD_DATA_ENTRY_MODE 0x11u
 
 #define SSD1680_UPDATE_FULL 0xf7u
-#define SSD1680_UPDATE_PARTIAL 0xfcu
+#define SSD1680_POWER_ON 0xc0u
+#define SSD1680_UPDATE_PARTIAL_AGGRESSIVE 0x0cu
+#define SSD1680_UPDATE_PARTIAL_STANDARD 0xfcu
+
+// Experimental minimum-length differential waveform derived from the
+// Waveshare 2.9-inch V2 LUT. It keeps both active transition groups but runs
+// each once at the fastest known valid frame-rate code (125 Hz).
+static const uint8_t partial_lut[] = {
+    // Voltage waveforms: one 12-group row per previous/current pixel state.
+    // Each byte contains phases A/B/C/D as four 2-bit voltage codes:
+    // 0 = neutral, 1 = positive, 2 = negative, 3 = secondary positive.
+    // Only phase A of groups 0 and 1 is enabled by the timing section below.
+    // LUT0: previous 0, current 0.
+    0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT1: previous 0, current 1.
+    0x80, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT2: previous 1, current 0.
+    0x40, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT3: previous 1, current 1.
+    0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT4: unused by the monochrome differential update.
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+
+    // Timing per group: TP_A, TP_B, SR_AB, TP_C, TP_D, SR_CD, RP.
+    // Groups 0 and 1 run phase A for one frame; every other phase is skipped.
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // Groups 2-11 are disabled.
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // Frame-rate code 5 (~125 Hz) for groups 0-11.
+    0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+    // Normal gate scanning, no all-gates-on phases.
+    0x00, 0x00, 0x00
+};
+
+_Static_assert(sizeof(partial_lut) == 153u, "SSD1680 partial LUT must be 153 bytes");
+
+static uint32_t elapsed_us(absolute_time_t started)
+{
+    return (uint32_t)absolute_time_diff_us(started, get_absolute_time());
+}
 
 static void write_command(ssd1680_t *display, uint8_t command)
 {
@@ -88,17 +142,64 @@ static void write_ram(ssd1680_t *display, uint8_t command)
     write_data(display, display->buffer, display->bufsize);
 }
 
-static bool refresh(ssd1680_t *display, uint8_t mode, uint32_t timeout_ms)
+static bool activate(ssd1680_t *display,
+                     uint8_t mode,
+                     uint32_t timeout_ms,
+                     uint32_t *busy_us)
 {
     write_command(display, SSD1680_CMD_DISPLAY_UPDATE_CONTROL_2);
     write_data_byte(display, mode);
+
+    absolute_time_t busy_started = get_absolute_time();
     write_command(display, SSD1680_CMD_MASTER_ACTIVATION);
-    return wait_idle(display, timeout_ms);
+    bool result = wait_idle(display, timeout_ms);
+    if (busy_us != NULL)
+    {
+        *busy_us = elapsed_us(busy_started);
+    }
+    return result;
+}
+
+static bool refresh(ssd1680_t *display, uint8_t mode, uint32_t timeout_ms)
+{
+    display->busy_us = 0;
+    if (display->aggressive_lut && mode == SSD1680_UPDATE_PARTIAL_AGGRESSIVE)
+    {
+        // A full refresh reloads OTP settings. Restore the complete aggressive
+        // waveform configuration before every partial update.
+        write_command(display, SSD1680_CMD_WRITE_LUT_REGISTER);
+        write_data(display, partial_lut, sizeof(partial_lut));
+        write_command(display, SSD1680_CMD_LUT_END_OPTION);
+        write_data_byte(display, 0x07); // No extra end-of-waveform scan.
+        write_command(display, SSD1680_CMD_GATE_VOLTAGE);
+        write_data_byte(display, 0x17);
+        static const uint8_t source_voltage[] = {0x4b, 0x4b, 0x3a}; // +17 V, +17 V, -17 V.
+        write_command(display, SSD1680_CMD_SOURCE_VOLTAGE);
+        write_data(display, source_voltage, sizeof(source_voltage));
+        write_command(display, SSD1680_CMD_WRITE_VCOM);
+        write_data_byte(display, 0x36); // Preserve the Waveshare panel's VCOM setting.
+
+        if (!display->power_is_on)
+        {
+            if (!activate(display, SSD1680_POWER_ON, 1000, NULL))
+            {
+                return false;
+            }
+            display->power_is_on = true;
+        }
+
+        return activate(display, SSD1680_UPDATE_PARTIAL_AGGRESSIVE, timeout_ms, &display->busy_us);
+    }
+
+    bool result = activate(display, mode, timeout_ms, &display->busy_us);
+    display->power_is_on = false;
+    return result;
 }
 
 bool ssd1680_init(ssd1680_t *display,
                   spi_inst_t *spi,
                   uint32_t spi_baud_hz,
+                  bool aggressive_lut,
                   unsigned int pin_cs,
                   unsigned int pin_sck,
                   unsigned int pin_mosi,
@@ -109,6 +210,7 @@ bool ssd1680_init(ssd1680_t *display,
     memset(display, 0, sizeof(*display));
     display->spi = spi;
     display->bufsize = SSD1680_BUFFER_SIZE;
+    display->aggressive_lut = aggressive_lut;
     display->pin_cs = pin_cs;
     display->pin_reset = pin_reset;
     display->pin_dc = pin_dc;
@@ -180,8 +282,11 @@ bool ssd1680_clear(ssd1680_t *display)
 bool ssd1680_show(ssd1680_t *display, bool full_refresh)
 {
     write_ram(display, SSD1680_CMD_WRITE_RAM);
+    uint8_t partial_mode = display->aggressive_lut
+                               ? SSD1680_UPDATE_PARTIAL_AGGRESSIVE
+                               : SSD1680_UPDATE_PARTIAL_STANDARD;
     bool result = refresh(display,
-                          full_refresh ? SSD1680_UPDATE_FULL : SSD1680_UPDATE_PARTIAL,
+                          full_refresh ? SSD1680_UPDATE_FULL : partial_mode,
                           full_refresh ? 10000 : 3000);
 
     // Current image becomes the previous image for the next differential update.
