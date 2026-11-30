@@ -39,6 +39,8 @@ Run `./docker_build.sh`, flash `build/sink0290b_video.uf2`, then select its USB 
 
 ## Turbo Refresh
 
-Attempting to improve the refresh rate by using a very aggressive waveform at 125 Hz: no settle phase, no power ramp, and maximum voltage. This is causing weak transitions, ghosting, and accelerated panel wear, but very quick transition. The aggressive mode is enabled by default, set `SSD1680_AGGRESSIVE_LUT` to `0` in `main.c` to use the original partial-refresh mode. Full cleanup refreshes still use `0xF7` when enabled.
+Turbo refresh uses a minimal two-frame waveform at 125 Hz, skips the settle phase and per-frame power ramp, and drives the panel at the SSD1680's maximum legal ±17 V source voltage. This reduces refresh time at the cost of weaker transitions, heavy ghosting, and likely accelerated panel wear.
 
-This improves the displayed rate from ~1 FPS to ~20 FPS.
+On this display, it increased the displayed rate from ~1 FPS to ~20 FPS.
+
+Turbo refresh is enabled by default. Set `SSD1680_AGGRESSIVE_LUT` to `0` in `main.c` to restore the original partial-refresh mode. Full cleanup refreshes still use `0xF7` when enabled.
